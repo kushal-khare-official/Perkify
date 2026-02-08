@@ -14,6 +14,7 @@ import 'package:perkify/features/home/widgets/top_deals_section.dart';
 import 'package:perkify/ml/sms_ai_agent.dart';
 import 'package:perkify/ml/sms_processor.dart';
 import 'package:perkify/providers/deal_providers.dart';
+import 'package:perkify/providers/finance_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -143,11 +144,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       // 4. Send notifications for newly processed personal messages
       await _notifyPersonalMessages(allProcessed);
 
-      // 5. Refresh all UI data
+      // 5. Refresh all UI data (deals + finance)
       ref.invalidate(monthlySavingsProvider);
       ref.invalidate(expiringSoonDealsProvider);
       ref.invalidate(topDealsProvider);
       ref.invalidate(recentDealsProvider);
+      ref.invalidate(monthlySpendProvider);
+      ref.invalidate(lastMonthSpendProvider);
+      ref.invalidate(monthlyIncomeProvider);
+      ref.invalidate(monthlyInvestmentProvider);
+      ref.invalidate(spendByCategoryProvider);
+      ref.invalidate(recentTransactionsProvider);
+      ref.invalidate(topMerchantsProvider);
+      ref.invalidate(monthlySpendTrendProvider);
       debugPrint('[Perkify] Scan complete, providers refreshed');
     } catch (e, st) {
       debugPrint('[Perkify] Scan error: $e\n$st');
@@ -208,8 +217,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 ),
                 sliver: SliverList.list(
                   children: [
-                    // App title
-                    Text('Perkify', style: theme.textTheme.headlineMedium),
+                    // App title with settings
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Perkify',
+                            style: theme.textTheme.headlineMedium,
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.settings_outlined),
+                          onPressed: () => context.push(AppRoutes.settings),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 16),
 
                     // Default SMS prompt banner

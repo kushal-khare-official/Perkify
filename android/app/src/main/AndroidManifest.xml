@@ -67,6 +67,11 @@
             </intent-filter>
         </receiver>
 
+        <!-- SMS Delivery Report Receiver -->
+        <receiver
+            android:name=".SmsDeliveryReceiver"
+            android:exported="false" />
+
         <!-- Headless SMS send service (required for default SMS) -->
         <service
             android:name=".HeadlessSmsSendService"

@@ -31,7 +31,7 @@ class MediaPipeEngine(private val context: Context) : AiEngine {
 
             val options = LlmInference.LlmInferenceOptions.builder()
                 .setModelPath(modelPath)
-                .setMaxTokens(1024)
+                .setMaxTokens(256)
                 .setMaxTopK(16)
                 .build()
 

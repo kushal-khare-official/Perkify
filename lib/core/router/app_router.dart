@@ -5,8 +5,15 @@ import 'package:perkify/features/home/home_screen.dart';
 import 'package:perkify/features/deals/deals_browse_screen.dart';
 import 'package:perkify/features/deals/category_deals_screen.dart';
 import 'package:perkify/features/deals/deal_detail_screen.dart';
-import 'package:perkify/features/messages/messages_screen.dart';
+import 'package:perkify/features/deals/deal_search_screen.dart';
+import 'package:perkify/features/messages/conversations_screen.dart';
+import 'package:perkify/features/messages/conversation_detail_screen.dart';
+import 'package:perkify/features/messages/compose_screen.dart';
+import 'package:perkify/features/messages/contact_picker_screen.dart';
+import 'package:perkify/features/messages/message_search_screen.dart';
 import 'package:perkify/features/messages/message_detail_screen.dart';
+import 'package:perkify/features/finance/finance_screen.dart';
+import 'package:perkify/features/finance/add_transaction_screen.dart';
 import 'package:perkify/features/savings/savings_detail_screen.dart';
 import 'package:perkify/features/onboarding/onboarding_screen.dart';
 import 'package:perkify/features/settings/settings_screen.dart';
@@ -18,6 +25,7 @@ class AppRoutes {
   static const home = '/home';
   static const deals = '/deals';
   static const messages = '/messages';
+  static const finance = '/finance';
   static const settings = '/settings';
   static const savingsDetail = '/savings';
 }
@@ -34,7 +42,6 @@ Future<void> preloadOnboardingStatus() async {
 }
 
 /// Mark onboarding as complete in the router cache.
-/// Call this after persisting to SharedPreferences.
 void markOnboardingCompleteInRouter() {
   _onboardingComplete = true;
 }
@@ -45,17 +52,13 @@ final appRouter = GoRouter(
   redirect: (context, state) {
     final isOnboarding = state.matchedLocation == AppRoutes.onboarding;
 
-    // If onboarding hasn't been completed, redirect to onboarding
     if (_onboardingComplete == false && !isOnboarding) {
       return AppRoutes.onboarding;
     }
-
-    // If onboarding is done, don't let user go back to onboarding
     if (_onboardingComplete == true && isOnboarding) {
       return AppRoutes.home;
     }
-
-    return null; // no redirect
+    return null;
   },
   routes: [
     StatefulShellRoute.indexedStack(
@@ -63,6 +66,7 @@ final appRouter = GoRouter(
         return _AppShell(navigationShell: navigationShell);
       },
       branches: [
+        // Tab 0: Home
         StatefulShellBranch(
           routes: [
             GoRoute(
@@ -73,6 +77,7 @@ final appRouter = GoRouter(
             ),
           ],
         ),
+        // Tab 1: Deals
         StatefulShellBranch(
           routes: [
             GoRoute(
@@ -101,16 +106,22 @@ final appRouter = GoRouter(
                     return DealDetailScreen(dealId: dealId);
                   },
                 ),
+                GoRoute(
+                  path: 'search',
+                  parentNavigatorKey: _rootNavigatorKey,
+                  builder: (context, state) => const DealSearchScreen(),
+                ),
               ],
             ),
           ],
         ),
+        // Tab 2: Messages (Conversations)
         StatefulShellBranch(
           routes: [
             GoRoute(
               path: AppRoutes.messages,
               pageBuilder: (context, state) => const NoTransitionPage(
-                child: MessagesScreen(),
+                child: ConversationsScreen(),
               ),
               routes: [
                 GoRoute(
@@ -123,17 +134,53 @@ final appRouter = GoRouter(
                     return MessageDetailScreen(messageId: msgId);
                   },
                 ),
+                GoRoute(
+                  path: 'conversation/:sender',
+                  parentNavigatorKey: _rootNavigatorKey,
+                  builder: (context, state) {
+                    final sender = Uri.decodeComponent(
+                      state.pathParameters['sender'] ?? '',
+                    );
+                    return ConversationDetailScreen(sender: sender);
+                  },
+                ),
+                GoRoute(
+                  path: 'compose',
+                  parentNavigatorKey: _rootNavigatorKey,
+                  builder: (context, state) {
+                    final body = state.uri.queryParameters['body'];
+                    return ComposeScreen(initialBody: body);
+                  },
+                ),
+                GoRoute(
+                  path: 'contacts',
+                  parentNavigatorKey: _rootNavigatorKey,
+                  builder: (context, state) => const ContactPickerScreen(),
+                ),
+                GoRoute(
+                  path: 'search',
+                  parentNavigatorKey: _rootNavigatorKey,
+                  builder: (context, state) => const MessageSearchScreen(),
+                ),
               ],
             ),
           ],
         ),
+        // Tab 3: Finance
         StatefulShellBranch(
           routes: [
             GoRoute(
-              path: AppRoutes.settings,
+              path: AppRoutes.finance,
               pageBuilder: (context, state) => const NoTransitionPage(
-                child: SettingsScreen(),
+                child: FinanceScreen(),
               ),
+              routes: [
+                GoRoute(
+                  path: 'add',
+                  parentNavigatorKey: _rootNavigatorKey,
+                  builder: (context, state) => const AddTransactionScreen(),
+                ),
+              ],
             ),
           ],
         ),
@@ -144,6 +191,12 @@ final appRouter = GoRouter(
       path: AppRoutes.savingsDetail,
       parentNavigatorKey: _rootNavigatorKey,
       builder: (context, state) => const SavingsDetailScreen(),
+    ),
+    // Settings (full-screen, accessed via app bar gear icon)
+    GoRoute(
+      path: AppRoutes.settings,
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) => const SettingsScreen(),
     ),
     // Onboarding (full-screen)
     GoRoute(

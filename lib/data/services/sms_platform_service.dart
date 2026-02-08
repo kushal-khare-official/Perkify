@@ -33,6 +33,30 @@ class RawSms {
   }
 }
 
+/// A device contact entry.
+class DeviceContact {
+  final String name;
+  final String number;
+  final String? photoUri;
+  final int contactId;
+
+  const DeviceContact({
+    required this.name,
+    required this.number,
+    this.photoUri,
+    required this.contactId,
+  });
+
+  factory DeviceContact.fromJson(Map<String, dynamic> json) {
+    return DeviceContact(
+      name: json['name'] as String? ?? '',
+      number: json['number'] as String? ?? '',
+      photoUri: json['photoUri'] as String?,
+      contactId: (json['contactId'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
 /// Flutter ↔ Android MethodChannel bridge for SMS operations.
 class SmsPlatformService {
   static const _channel = MethodChannel('com.perkify/sms');
@@ -57,10 +81,6 @@ class SmsPlatformService {
   }
 
   /// Read existing SMS from the device.
-  ///
-  /// If [sinceTimestamp] is provided (millis since epoch), only messages
-  /// newer than that timestamp are returned — this avoids re-fetching SMS
-  /// that have already been processed.
   Future<List<RawSms>> getExistingSms({
     int limit = 200,
     int sinceTimestamp = 0,
@@ -111,6 +131,51 @@ class SmsPlatformService {
           .toList();
     } on PlatformException {
       return [];
+    }
+  }
+
+  /// Send an SMS message.
+  Future<bool> sendSms({
+    required String address,
+    required String body,
+    int messageId = 0,
+  }) async {
+    try {
+      final result = await _channel.invokeMethod<bool>(
+        'sendSms',
+        {'address': address, 'body': body, 'messageId': messageId},
+      );
+      return result ?? false;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /// Get all device contacts (name, number, photo URI).
+  Future<List<DeviceContact>> getContacts() async {
+    try {
+      final result = await _channel.invokeMethod<String>('getContacts');
+      if (result == null) return [];
+      final list = jsonDecode(result) as List;
+      return list
+          .map((e) => DeviceContact.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// Get delivery status for a sent message.
+  /// Returns -1 if no report yet, or a DeliveryStatus index.
+  Future<int> getDeliveryStatus(int messageId) async {
+    try {
+      final result = await _channel.invokeMethod<int>(
+        'getDeliveryStatus',
+        {'messageId': messageId},
+      );
+      return result ?? -1;
+    } catch (_) {
+      return -1;
     }
   }
 }

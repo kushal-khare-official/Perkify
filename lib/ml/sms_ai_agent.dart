@@ -1,6 +1,7 @@
 import 'package:perkify/core/constants/categories.dart';
 import 'package:perkify/data/models/deal.dart';
 import 'package:perkify/data/models/sms_message.dart';
+import 'package:perkify/data/models/transaction.dart';
 import 'package:perkify/ml/ai_platform_service.dart';
 
 /// Unified on-device AI agent for SMS intelligence.
@@ -73,9 +74,18 @@ class SmsAiAgent {
       );
     }
 
+    // Always attempt transaction extraction for corporate senders,
+    // even when AI is used for classification, because the on-device
+    // LLM may not return structured transaction data reliably.
+    TransactionExtraction? txn;
+    if (isCorporateSender(sender)) {
+      txn = _extractTransactionFallback(body, sender);
+    }
+
     return SmsAnalysisResult(
       type: type,
       deal: deal,
+      transaction: txn,
       engine: ai.engine,
     );
   }
@@ -87,12 +97,26 @@ class SmsAiAgent {
   SmsAnalysisResult _analyseWithFallback(String sender, String body) {
     final type = _classifyFallback(sender, body);
     Deal? deal;
+    TransactionExtraction? txn;
 
     if (type == MessageType.deal || type == MessageType.promotional) {
       deal = _extractDealFallback(body, sender);
     }
 
-    return SmsAnalysisResult(type: type, deal: deal, engine: 'none');
+    // Try transaction extraction on ALL corporate-sender messages,
+    // not just those classified as transactional. Bank SMS can be
+    // classified as promotional (cashback offers that are also debits)
+    // or even personal if the heuristic scores are close.
+    if (isCorporateSender(sender)) {
+      txn = _extractTransactionFallback(body, sender);
+    }
+
+    return SmsAnalysisResult(
+      type: type,
+      deal: deal,
+      transaction: txn,
+      engine: 'none',
+    );
   }
 
   // ---- Sender heuristic -----------------------------------------------------
@@ -331,6 +355,247 @@ class SmsAiAgent {
     return score.clamp(0, 100);
   }
 
+  // ---- Transaction extraction (regex, used in fallback) ---------------------
+
+  TransactionExtraction? _extractTransactionFallback(
+    String body,
+    String sender,
+  ) {
+    final lower = body.toLowerCase();
+
+    // Skip OTPs and delivery updates - they aren't financial transactions
+    if (RegExp(r'\botp\b|verification code|one time password', caseSensitive: false)
+        .hasMatch(lower)) {
+      return null;
+    }
+    if (RegExp(r'delivered|dispatched|shipped|out for delivery|tracking', caseSensitive: false)
+        .hasMatch(lower) &&
+        !RegExp(r'debited|credited|paid|payment', caseSensitive: false).hasMatch(lower)) {
+      return null;
+    }
+    // Skip declined transactions — no money actually moved
+    if (RegExp(r'declined|failed|unsuccessful|rejected', caseSensitive: false)
+        .hasMatch(lower) &&
+        !RegExp(r'debited|credited', caseSensitive: false).hasMatch(lower)) {
+      return null;
+    }
+
+    // Determine transaction type: debit, credit, investment, or investment withdrawal
+    final isInvestmentWithdrawal = RegExp(
+      r'redemption|redeemed|units\s+sold|units\s+redeemed|maturity|fd\s+matured|'
+      r'fd\s+withdrawal|mf\s+redemption|withdrawal\s+request|payout|encashment|'
+      r'liquidation|sell\s+order',
+      caseSensitive: false,
+    ).hasMatch(lower);
+    final isInvestment = !isInvestmentWithdrawal && RegExp(
+      r'\bsip\b|mutual fund|mf purchase|units? allotted|\bnav\b|folio|invested|investment|'
+      r'fd booked|fixed deposit|recurring deposit|\brd\b|stocks?|shares?\s+(?:bought|purchased)|'
+      r'groww|zerodha|upstox|kuvera|coin\s+by|smallcase|ppf|nps|elss',
+      caseSensitive: false,
+    ).hasMatch(lower);
+    final hasCardContext = RegExp(
+      r'credit\s*card|card\s+(?:no|number|ending|xx)|(?:^|\s)cc\s',
+      caseSensitive: false,
+    ).hasMatch(lower);
+    final isCreditCardBill = RegExp(
+      r'credit\s+card\s+(?:bill|payment|due)|cc\s+bill|card\s+bill\s+payment|card\s+outstanding',
+      caseSensitive: false,
+    ).hasMatch(lower) ||
+    (hasCardContext && RegExp(
+      r'statement\s+balance|min(?:imum)?\s+due|total\s+due|amount\s+due',
+      caseSensitive: false,
+    ).hasMatch(lower));
+    final isDebit = RegExp(r'debited|spent|paid|charged|deducted|purchase', caseSensitive: false)
+        .hasMatch(lower);
+    final isCredit = RegExp(r'credited|received|refund|cashback.*credited|salary|bonus', caseSensitive: false)
+        .hasMatch(lower);
+    if (!isDebit && !isCredit && !isInvestment && !isInvestmentWithdrawal) return null;
+
+    // Extract amount
+    double? amount;
+    for (final p in [
+      RegExp(r'(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)', caseSensitive: false),
+      RegExp(r'([\d,]+(?:\.\d{1,2})?)\s*(?:rs\.?|inr|₹)', caseSensitive: false),
+    ]) {
+      final m = p.firstMatch(body);
+      if (m != null) {
+        amount = double.tryParse(m.group(1)?.replaceAll(',', '') ?? '');
+        if (amount != null && amount > 0) break;
+      }
+    }
+    if (amount == null || amount <= 0) return null;
+
+    // Extract account info (last 4 digits)
+    String? accountInfo;
+    final accMatch = RegExp(r'(?:a/c|acct?|account|card|xx)[\s.*]*(\d{4})',
+            caseSensitive: false)
+        .firstMatch(body);
+    if (accMatch != null) {
+      accountInfo = accMatch.group(1);
+    }
+
+    // Determine payment method
+    String paymentMethod = 'other';
+    if (RegExp(r'\bupi\b|google pay|phonepe|paytm|gpay', caseSensitive: false)
+        .hasMatch(lower)) {
+      paymentMethod = 'upi';
+    } else if (RegExp(r'card|visa|mastercard|rupay', caseSensitive: false)
+        .hasMatch(lower)) {
+      paymentMethod = 'card';
+    } else if (RegExp(r'netbanking|neft|imps|rtgs', caseSensitive: false)
+        .hasMatch(lower)) {
+      paymentMethod = 'netbanking';
+    } else if (RegExp(r'wallet', caseSensitive: false).hasMatch(lower)) {
+      paymentMethod = 'wallet';
+    }
+
+    // Extract merchant
+    String merchant = _extractMerchant(body, sender);
+
+    // Categorize spend
+    String category = _categorizeSpend(lower, merchant);
+
+    // Determine transaction type
+    final String txnType;
+    if (isInvestmentWithdrawal) {
+      txnType = 'credit';
+      category = 'investmentWithdrawal';
+    } else if (isInvestment) {
+      txnType = 'investment';
+      // Override category for investments
+      category = 'investments';
+    } else if (isCreditCardBill) {
+      txnType = 'debit';
+      category = 'creditCardBill';
+    } else if (isCredit && !isDebit) {
+      txnType = 'credit';
+      // Detect salary / income
+      if (RegExp(r'salary|bonus|stipend|wage', caseSensitive: false).hasMatch(lower)) {
+        category = 'salary';
+      } else if (RegExp(r'refund', caseSensitive: false).hasMatch(lower)) {
+        category = 'shopping'; // refunds go to original spend category or default
+      }
+    } else {
+      txnType = 'debit';
+    }
+
+    return TransactionExtraction(
+      amount: amount,
+      merchant: merchant,
+      transactionType: txnType,
+      accountInfo: accountInfo,
+      paymentMethod: paymentMethod,
+      category: category,
+    );
+  }
+
+  String _extractMerchant(String body, String sender) {
+    // Try to extract merchant from "at <merchant>" or "to <merchant>" patterns
+    for (final p in [
+      RegExp(r"(?:at|to|from|@)\s+([A-Za-z][A-Za-z0-9\s&.']{1,30}?)(?:\s+(?:on|via|ref|upi|card|through)|[.\n])",
+          caseSensitive: false),
+      RegExp(r'(?:at|to)\s+([A-Za-z][A-Za-z0-9\s]{1,25})', caseSensitive: false),
+    ]) {
+      final m = p.firstMatch(body);
+      if (m != null) {
+        final merchant = m.group(1)?.trim();
+        if (merchant != null && merchant.length >= 2) {
+          return merchant;
+        }
+      }
+    }
+    // Fallback to brand map
+    return _extractBrand(sender);
+  }
+
+  /// User-provided merchant → category overrides (learned from corrections).
+  /// Set by the [SmsProcessor] before processing.
+  Map<String, int> merchantOverrides = {};
+
+  String _categorizeSpend(String lower, String merchant) {
+    // 1. Check user overrides first (AI learning from corrections)
+    final merchantLower = merchant.toLowerCase();
+    if (merchantOverrides.containsKey(merchantLower)) {
+      final idx = merchantOverrides[merchantLower]!;
+      if (idx >= 0 && idx < SpendCategory.values.length) {
+        return SpendCategory.values[idx].name;
+      }
+    }
+
+    // 2. Fall back to keyword scoring
+    final combined = '$lower $merchantLower';
+    final scores = <String, int>{};
+
+    for (final e in _spendCategoryKeywords.entries) {
+      int score = 0;
+      for (final kw in e.value) {
+        if (combined.contains(kw)) score++;
+      }
+      if (score > 0) scores[e.key] = score;
+    }
+
+    if (scores.isEmpty) return 'other';
+    final best = scores.entries.reduce((a, b) => a.value >= b.value ? a : b);
+    return best.key;
+  }
+
+  static const _spendCategoryKeywords = <String, List<String>>{
+    'food': [
+      'swiggy', 'zomato', 'dominos', 'mcdonald', 'kfc', 'starbucks',
+      'restaurant', 'cafe', 'food', 'pizza', 'burger', 'blinkit',
+      'bigbasket', 'grocery', 'zepto', 'instamart', 'dunzo',
+    ],
+    'shopping': [
+      'amazon', 'flipkart', 'myntra', 'ajio', 'meesho', 'nykaa',
+      'shopping', 'mart', 'store', 'fashion', 'reliance',
+    ],
+    'transport': [
+      'uber', 'ola', 'rapido', 'metro', 'petrol', 'diesel', 'fuel',
+      'parking', 'toll', 'cab', 'auto',
+    ],
+    'bills': [
+      'electricity', 'water', 'gas', 'broadband', 'internet', 'recharge',
+      'postpaid', 'prepaid', 'bill', 'emi', 'rent', 'insurance',
+    ],
+    'entertainment': [
+      'netflix', 'hotstar', 'spotify', 'prime', 'bookmyshow', 'movie',
+      'gaming', 'playstation', 'subscription',
+    ],
+    'health': [
+      'pharmacy', 'hospital', 'doctor', 'medical', 'medicine', 'pharmeasy',
+      '1mg', 'netmeds', 'gym', 'fitness',
+    ],
+    'travel': [
+      'flight', 'hotel', 'irctc', 'train', 'makemytrip', 'goibibo',
+      'booking', 'airport', 'airline',
+    ],
+    'transfers': [
+      'transfer', 'neft', 'imps', 'rtgs',
+    ],
+    'subscriptions': [
+      'subscription', 'premium', 'membership', 'annual', 'monthly plan',
+    ],
+    'investments': [
+      'mutual fund', 'sip', 'nav', 'folio', 'units allotted', 'groww',
+      'zerodha', 'upstox', 'kuvera', 'smallcase', 'coin by', 'stocks',
+      'shares', 'fd', 'fixed deposit', 'recurring deposit', 'ppf', 'nps',
+      'elss', 'invested', 'investment', 'demat',
+    ],
+    'salary': [
+      'salary', 'bonus', 'stipend', 'wage', 'payroll', 'compensation',
+    ],
+    'creditCardBill': [
+      'credit card bill', 'credit card payment', 'cc bill', 'card bill payment',
+      'outstanding', 'statement balance', 'min due', 'minimum due', 'total due',
+      'amount due', 'card outstanding', 'bill payment', 'credit card due',
+    ],
+    'investmentWithdrawal': [
+      'redemption', 'redeemed', 'units sold', 'units redeemed', 'maturity',
+      'fd matured', 'fd withdrawal', 'mf redemption', 'withdrawal request',
+      'payout', 'encashment', 'liquidation', 'sell order',
+    ],
+  };
+
   // ---------------------------------------------------------------------------
   // Mapping helpers
   // ---------------------------------------------------------------------------
@@ -452,18 +717,40 @@ class SmsAiAgent {
   };
 }
 
+/// Extracted financial transaction data.
+class TransactionExtraction {
+  final double amount;
+  final String merchant;
+  final String transactionType; // 'debit' or 'credit'
+  final String? accountInfo; // Last 4 digits
+  final String paymentMethod; // 'upi', 'card', 'netbanking', 'wallet', 'other'
+  final String category; // SpendCategory name
+
+  const TransactionExtraction({
+    required this.amount,
+    required this.merchant,
+    required this.transactionType,
+    this.accountInfo,
+    this.paymentMethod = 'other',
+    this.category = 'other',
+  });
+}
+
 /// The result of analysing a single SMS through the AI agent.
 class SmsAnalysisResult {
   final MessageType type;
   final Deal? deal;
+  final TransactionExtraction? transaction;
   final String engine; // gemini_nano, mediapipe_gemma, none
 
   const SmsAnalysisResult({
     required this.type,
     this.deal,
+    this.transaction,
     this.engine = 'none',
   });
 
   bool get hasDeal => deal != null;
+  bool get hasTransaction => transaction != null;
   bool get isAiPowered => engine == 'gemini_nano' || engine == 'mediapipe_gemma';
 }

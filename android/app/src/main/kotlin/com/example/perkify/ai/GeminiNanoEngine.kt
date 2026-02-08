@@ -80,7 +80,7 @@ class GeminiNanoEngine(private val context: Context) : AiEngine {
         val request = generateContentRequest(TextPart(prompt)) {
             temperature = 0.2f
             topK = 16
-            maxOutputTokens = 1024
+            maxOutputTokens = 256
         }
 
         val response = generativeModel.generateContent(request)

@@ -146,13 +146,17 @@ class _DealCardState extends State<DealCard> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        _codeRevealed ? deal.couponCode! : deal.maskedCode,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 12,
-                          letterSpacing: 1.2,
-                          color: theme.colorScheme.primary,
+                      Flexible(
+                        child: Text(
+                          _codeRevealed ? deal.couponCode! : deal.maskedCode,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 12,
+                            letterSpacing: 1.2,
+                            color: theme.colorScheme.primary,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                       const SizedBox(width: 6),
@@ -202,14 +206,18 @@ class _DealCardState extends State<DealCard> {
                         : theme.colorScheme.onSurface.withValues(alpha: 0.5),
                   ),
                   const SizedBox(width: 2),
-                  Text(
-                    AppDateUtils.expiryCountdown(deal.expiryDate),
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w500,
-                      color: AppDateUtils.isUrgent(deal.expiryDate)
-                          ? AppTheme.tertiaryCoral
-                          : theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                  Flexible(
+                    child: Text(
+                      AppDateUtils.expiryCountdown(deal.expiryDate),
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w500,
+                        color: AppDateUtils.isUrgent(deal.expiryDate)
+                            ? AppTheme.tertiaryCoral
+                            : theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ],
@@ -338,15 +346,19 @@ class _DealCardState extends State<DealCard> {
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Text(
-                                  _codeRevealed
-                                      ? deal.couponCode!
-                                      : deal.maskedCode,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 14,
-                                    letterSpacing: 1.5,
-                                    color: theme.colorScheme.primary,
+                                Flexible(
+                                  child: Text(
+                                    _codeRevealed
+                                        ? deal.couponCode!
+                                        : deal.maskedCode,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 14,
+                                      letterSpacing: 1.5,
+                                      color: theme.colorScheme.primary,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
                                 const SizedBox(width: 8),
@@ -416,17 +428,21 @@ class _DealCardState extends State<DealCard> {
                                         .withValues(alpha: 0.5),
                           ),
                           const SizedBox(width: 3),
-                          Text(
-                            AppDateUtils.expiryCountdown(deal.expiryDate),
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                              color: isUrgent
-                                  ? AppTheme.tertiaryCoral
-                                  : isExpiringSoon
-                                      ? AppTheme.secondaryAmber
-                                      : theme.colorScheme.onSurface
-                                          .withValues(alpha: 0.5),
+                          Flexible(
+                            child: Text(
+                              AppDateUtils.expiryCountdown(deal.expiryDate),
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                                color: isUrgent
+                                    ? AppTheme.tertiaryCoral
+                                    : isExpiringSoon
+                                        ? AppTheme.secondaryAmber
+                                        : theme.colorScheme.onSurface
+                                            .withValues(alpha: 0.5),
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ],
@@ -448,7 +464,13 @@ class _DealCardState extends State<DealCard> {
           children: [
             const Icon(Icons.check_circle_rounded, color: Colors.white, size: 18),
             const SizedBox(width: 8),
-            Text('Copied: ${widget.deal.couponCode}'),
+            Expanded(
+              child: Text(
+                'Copied: ${widget.deal.couponCode}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           ],
         ),
         behavior: SnackBarBehavior.floating,

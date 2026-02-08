@@ -48,22 +48,25 @@ class CategoryCard extends StatelessWidget {
                 padding: const EdgeInsets.all(12),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
                       category.icon,
-                      size: 40,
+                      size: 36,
                       color: category.color,
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      category.label,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 12,
+                    const SizedBox(height: 6),
+                    Flexible(
+                      child: Text(
+                        category.label,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 12,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),

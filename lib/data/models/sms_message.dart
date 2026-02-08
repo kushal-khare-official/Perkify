@@ -8,6 +8,21 @@ enum MessageType {
   deal, // Contains an actionable deal/offer
 }
 
+/// Direction of a message (incoming vs outgoing).
+enum MessageDirection {
+  incoming,
+  outgoing,
+}
+
+/// Delivery status for outgoing messages.
+enum DeliveryStatus {
+  none, // Not applicable (incoming messages)
+  pending, // Being sent
+  sent, // Accepted by carrier
+  delivered, // Reached recipient
+  failed, // Delivery failed
+}
+
 class SmsMessage extends Equatable {
   final int? id;
   final String sender;
@@ -17,6 +32,10 @@ class SmsMessage extends Equatable {
   final MessageType type;
   final int? dealId; // Foreign key to associated deal, if any
   final bool isArchived;
+  final MessageDirection direction;
+  final DeliveryStatus deliveryStatus;
+  final String? threadId; // Conversation thread grouping key
+  final String? mediaUri; // MMS media URI
 
   const SmsMessage({
     this.id,
@@ -27,6 +46,10 @@ class SmsMessage extends Equatable {
     this.type = MessageType.personal,
     this.dealId,
     this.isArchived = false,
+    this.direction = MessageDirection.incoming,
+    this.deliveryStatus = DeliveryStatus.none,
+    this.threadId,
+    this.mediaUri,
   });
 
   SmsMessage copyWith({
@@ -38,6 +61,10 @@ class SmsMessage extends Equatable {
     MessageType? type,
     int? dealId,
     bool? isArchived,
+    MessageDirection? direction,
+    DeliveryStatus? deliveryStatus,
+    String? threadId,
+    String? mediaUri,
   }) {
     return SmsMessage(
       id: id ?? this.id,
@@ -48,6 +75,10 @@ class SmsMessage extends Equatable {
       type: type ?? this.type,
       dealId: dealId ?? this.dealId,
       isArchived: isArchived ?? this.isArchived,
+      direction: direction ?? this.direction,
+      deliveryStatus: deliveryStatus ?? this.deliveryStatus,
+      threadId: threadId ?? this.threadId,
+      mediaUri: mediaUri ?? this.mediaUri,
     );
   }
 
@@ -61,6 +92,10 @@ class SmsMessage extends Equatable {
       'type': type.index,
       'dealId': dealId,
       'isArchived': isArchived ? 1 : 0,
+      'direction': direction.index,
+      'deliveryStatus': deliveryStatus.index,
+      'threadId': threadId,
+      'mediaUri': mediaUri,
     };
   }
 
@@ -76,6 +111,12 @@ class SmsMessage extends Equatable {
       type: MessageType.values[(map['type'] as int?) ?? 0],
       dealId: map['dealId'] as int?,
       isArchived: (map['isArchived'] as int?) == 1,
+      direction: MessageDirection
+          .values[(map['direction'] as int?) ?? 0],
+      deliveryStatus: DeliveryStatus
+          .values[(map['deliveryStatus'] as int?) ?? 0],
+      threadId: map['threadId'] as String?,
+      mediaUri: map['mediaUri'] as String?,
     );
   }
 
@@ -89,5 +130,9 @@ class SmsMessage extends Equatable {
     type,
     dealId,
     isArchived,
+    direction,
+    deliveryStatus,
+    threadId,
+    mediaUri,
   ];
 }

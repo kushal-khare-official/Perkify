@@ -37,31 +37,56 @@ class DealsBrowseScreen extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Deals', style: theme.textTheme.headlineMedium),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Deals',
+                      style: theme.textTheme.headlineMedium,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.settings_outlined),
+                    onPressed: () => context.push('/settings'),
+                  ),
+                ],
+              ),
               const SizedBox(height: 16),
-              // Search bar
-              SearchAnchor(
-                builder: (context, controller) {
-                  return SearchBar(
-                    controller: controller,
-                    hintText: 'Search deals by brand or keyword',
-                    leading: const Padding(
-                      padding: EdgeInsets.only(left: 8),
-                      child: Icon(Icons.search_rounded),
-                    ),
-                    onTap: () => controller.openView(),
-                    onChanged: (_) => controller.openView(),
-                  );
-                },
-                suggestionsBuilder: (context, controller) {
-                  // Search will be connected to deal repository
-                  return [
-                    ListTile(
-                      leading: const Icon(Icons.search_rounded),
-                      title: Text('Search for "${controller.text}"'),
-                    ),
-                  ];
-                },
+              // Search bar — taps through to full search screen
+              GestureDetector(
+                onTap: () => context.push('/deals/search'),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.search_rounded,
+                        color: theme.colorScheme.onSurface
+                            .withValues(alpha: 0.4),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'Search deals... e.g. shoes, pizza, travel',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurface
+                                .withValues(alpha: 0.4),
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
               const SizedBox(height: 20),
               // Category grid

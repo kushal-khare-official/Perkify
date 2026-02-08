@@ -13,18 +13,17 @@ class SettingsScreen extends ConsumerWidget {
     final aiState = ref.watch(aiStateProvider);
 
     return Scaffold(
-      body: SafeArea(
-        child: ListView(
+      appBar: AppBar(
+        title: const Text('Settings'),
+      ),
+      body: ListView(
           padding: const EdgeInsets.only(
             left: 16,
             right: 16,
-            top: 16,
-            bottom: 88,
+            top: 8,
+            bottom: 24,
           ),
           children: [
-            Text('Settings', style: theme.textTheme.headlineMedium),
-            const SizedBox(height: 24),
-
             // --- AI Engine Status ---
             Card(
               child: Padding(
@@ -170,7 +169,6 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ),
           ],
-        ),
       ),
     );
   }
